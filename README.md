@@ -6,6 +6,10 @@ A minimal NestJS REST API that sends a Telegram message, optionally with files s
 
 There is no database, no stored state and no authentication. Recipients come only from the request payload, and delivery results exist only in the response.
 
+It is built as an alert channel for your servers: [`scripts/telehook-watch.sh`](scripts/telehook-watch.sh) checks a server every minute and posts alerts with diagnostics attached (see [Connecting your servers](#connecting-your-servers)).
+
+**Documentation:** this README is the user guide. [`docs/`](docs/README.md) has the detailed reference (architecture, exact API contract, delivery rules, error catalog, design decisions, roadmap), and [`CLAUDE.md`](CLAUDE.md) is the entry point for AI coding agents.
+
 ## Prerequisites
 
 - Node.js 20.19+, 22.12+ or 24+ (the service uses the built-in `fetch`)
@@ -146,7 +150,7 @@ curl -sS http://telehook.internal:3000/api/send \
 | 207    | At least one delivery failed (some or all). See `data.results` for the outcome of each chat                                                                                  |
 | 400    | Malformed JSON or form, failed validation, too many recipients or files, or an empty file                                                                                    |
 | 403    | A web browser sent the request on behalf of another site (see [Security considerations](#security-considerations))                                                           |
-| 413    | A file is larger than `MAX_ATTACHMENT_SIZE_MB`                                                                                                                               |
+| 413    | A file is larger than `MAX_ATTACHMENT_SIZE_MB`, or a JSON body is larger than 100 KB                                                                                         |
 | 415    | `Content-Type` is neither `application/json` nor `multipart/form-data`                                                                                                       |
 | 429    | Rate limit exceeded. The `Retry-After` header gives the wait in seconds, and the message says it in words, e.g. `Too many requests, please try again in 1 minute 25 seconds` |
 | 500    | Telegram rejected the configured bot token, or an unexpected server error occurred                                                                                           |
@@ -272,7 +276,7 @@ Common per-chat `error` values:
 
 ## Error log
 
-Warnings and errors are printed to the console as before, and also appended to a daily file in `ERROR_LOG_DIR`, `errors-YYYY-MM-DD.jsonl` (UTC dates), one JSON object per line. Files older than `ERROR_LOG_RETENTION_DAYS` are deleted. If the file cannot be written, this is reported once on stderr and the service keeps running.
+Warnings and errors are printed to the console, and also appended to a daily file in `ERROR_LOG_DIR`, `errors-YYYY-MM-DD.jsonl` (UTC dates), one JSON object per line. Files older than `ERROR_LOG_RETENTION_DAYS` are deleted. If the file cannot be written, this is reported once on stderr and the service keeps running.
 
 ```json
 {
@@ -280,7 +284,7 @@ Warnings and errors are printed to the console as before, and also appended to a
   "level": "warn",
   "context": "TelegramService",
   "request_id": "cpu-check-web1",
-  "message": "sendPhoto failed (Could not reach Telegram; delivery could not be confirmed); retry 2 of 3 in 2000 ms"
+  "message": "sendPhoto failed (Could not reach Telegram (ECONNRESET); delivery could not be confirmed); retry 2 of 3 in 2000 ms"
 }
 ```
 
@@ -310,6 +314,34 @@ jq 'select(.request_id == "cpu-check-web1")' logs/errors-*.jsonl
 # Deliveries that failed after all retries
 jq -r 'select(.message | startswith("Delivery to chat")) | .time + " " + .message' logs/errors-*.jsonl
 ```
+
+## Connecting your servers
+
+`scripts/telehook-watch.sh` runs on each server you want to monitor (Linux, bash, curl). Every minute it checks:
+
+- disk usage;
+- available memory;
+- load per CPU;
+- the systemd services and URLs you list.
+
+When something breaks, it sends one alert listing the problems, with a system snapshot, the failed services' journals and your log files attached. A problem that lasts is repeated every hour, and a "resolved" message follows when it clears.
+
+```bash
+sudo install -m 755 scripts/telehook-watch.sh /usr/local/bin/telehook-watch.sh
+sudo install -m 600 scripts/telehook-watch.conf.example /etc/telehook-watch.conf   # set TELEHOOK_URL, TELEHOOK_CHAT_IDS
+sudo telehook-watch.sh test                                                        # sends a test alert
+sudo install -m 644 scripts/systemd/telehook-watch.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now telehook-watch.timer
+```
+
+Other scripts can use it too: `telehook-watch.sh send "❌ Backup failed on $(hostname)" /tmp/backup.log`.
+
+[docs/integration.md](docs/integration.md) covers the full setup:
+
+- running teleHook itself as a systemd service (`scripts/systemd/telehook.service`);
+- an nginx reverse proxy with authentication;
+- every watcher setting;
+- troubleshooting.
 
 ## Telegram setup
 
@@ -346,6 +378,14 @@ npm run build
 
 Telegram HTTP calls are mocked in every test. A shared setup file (`test/setup.ts`) makes any unmocked `fetch` fail, so tests can never send a real message. The e2e suite uses fixed settings from `vitest.config.e2e.ts`, which override any local `.env`.
 
+For manual testing against a running server, `test/fire.sh` is an interactive menu with delivery cases and rejected requests (empty file, too many files, cross-site request, rate limit, …). It reads the server URL and limits from `.env`. Options 1–9 and `h` send **real** messages to the configured chats:
+
+```bash
+cd test && ./fire.sh
+```
+
+To test without touching Telegram at all, see [docs/testing.md](docs/testing.md#verifying-against-a-fake-telegram).
+
 ## Security considerations
 
 The endpoint is intentionally unauthenticated. Anyone who can reach it can:
@@ -358,7 +398,7 @@ The endpoint is intentionally unauthenticated. Anyone who can reach it can:
 Recommendations:
 
 - Do not expose the service to the public internet. The server listens on all network interfaces, so restrict access with firewall rules or a private network.
-- If remote callers need access, put a reverse proxy in front that adds TLS and authentication (an IP allow-list, basic auth or mutual TLS).
+- If remote callers need access, put a reverse proxy in front that adds TLS and authentication (an IP allow-list, basic auth or mutual TLS). An nginx example is in [docs/integration.md](docs/integration.md#a-run-telehook-on-a-server).
 - Use a dedicated bot for this service and add it only to the chats it needs.
 - Keep the token secret. If it leaks, revoke it with `/revoke` in @BotFather and update `.env`.
 
@@ -386,7 +426,7 @@ src/
 │   └── logging.module.ts
 ├── telegram/
 │   ├── telegram.module.ts
-│   └── telegram.service.ts          # Bot API client: messages and uploads, timeout, error mapping, 429 retry
+│   └── telegram.service.ts          # Bot API client: messages and uploads, timeout, error mapping, retries
 └── notifications/
     ├── notifications.module.ts      # also rejects cross-site browser requests and unsupported bodies
     ├── notifications.controller.ts  # POST /api/send
@@ -396,6 +436,15 @@ src/
     └── dto/
         └── send-notification.dto.ts # request validation
 test/
-├── notifications.e2e-spec.ts
-└── setup.ts                         # blocks real network calls in tests
+├── notifications.e2e-spec.ts        # end-to-end tests of the full app (Telegram mocked)
+├── setup.ts                         # blocks real network calls in tests
+├── fire.sh                          # interactive manual tester against a running server
+└── files/                           # sample files for fire.sh
+scripts/
+├── telehook-watch.sh                # server watcher: checks and alerts with diagnostics; `send` command
+├── telehook-watch.conf.example      # watcher settings (installed as /etc/telehook-watch.conf)
+└── systemd/                         # units for the watcher (timer) and for teleHook itself
+docs/                                # detailed reference; start at docs/README.md
+CLAUDE.md                            # guide for AI coding agents
+assets/                              # logo
 ```

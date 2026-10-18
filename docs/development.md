@@ -147,13 +147,6 @@ No HTTP client library: the built-in `fetch`, `FormData` and `Blob` are used.
 - Commit messages follow Conventional Commits, as in the history: `feat: …`, `feat(logging): …`.
 - Never commit `.env`, `logs/` or `dist/` (all git-ignored). Sample files under `test/files/` are tracked; `!test/*/*.log` re-includes `test/files/test.log` despite the `*.log` rule.
 
-## Ideas not implemented (for future work)
+## Future work
 
-These were discussed and deliberately left out. Each would be a self-contained change:
-
-- **Authentication** (API key or bearer token) for deployments without a proxy.
-- **Durable outbox:** persist requests and retry for hours, so alerts survive Telegram outages and restarts (the API would answer 202).
-- **`file_id` reuse:** upload a file once and send it to other chats by `file_id`, saving bandwidth for multi-chat requests.
-- **Configurable Bot API base URL**, for a local `telegram-bot-api` server (uploads up to 2000 MB).
-- **Media groups (albums)** for several photos.
-- **JSON attachments** (base64 or URLs) for clients that cannot send multipart.
+Every feature idea, with an ID, fit and effort, is in [roadmap.md](roadmap.md). Ideas discussed while building the current features include authentication (SEC-1), a saved outbox (REL-1), `file_id` reuse (REL-8), a configurable Bot API URL (REL-9), albums (MED-1) and JSON attachments (MED-4).
