@@ -18,6 +18,36 @@ Files in this repository:
 | `scripts/telehook-watch.conf.example`              | Its settings, installed as `/etc/telehook-watch.conf`   |
 | `scripts/systemd/telehook-watch.service`, `.timer` | Runs the watcher every minute                           |
 | `scripts/systemd/telehook.service`                 | Runs the teleHook API itself (part A)                   |
+| `Dockerfile`, `deploy/docker-compose.yml`          | Runs the teleHook API in Docker (part A, on port 2929)  |
+
+---
+
+## A0. Run with Docker
+
+The Docker setup follows the other services on the server (Atlas, Rhea, Charon): a two-stage `node:24-slim` image that runs as the non-root `node` user, and a Compose stack in `deploy/`.
+
+```bash
+git clone <your repo URL> telehook && cd telehook
+cp .env.example .env && nano .env                 # set TELEGRAM_BOT_TOKEN (required)
+docker network create atlas_net                   # skip if Atlas already created it
+docker compose -f deploy/docker-compose.yml up -d --build
+docker compose -f deploy/docker-compose.yml ps    # wait for "healthy"
+curl -si http://127.0.0.1:2929/health             # {"status":"ok"}
+```
+
+| Setting               | Value                                                                                                                                                                   |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Host port             | `2929`, published on all interfaces, mapped to `3000` in the container. Compose forces `PORT=3000`, so a `PORT` in `.env` has no effect.                                |
+| Configuration         | `../.env` via `env_file` (required: it holds the token). The `.env` is never copied into the image (`.dockerignore`).                                                   |
+| Error log             | Named volume `telehook_logs` at `/app/logs` (`ERROR_LOG_DIR=/app/logs`). Read it with `docker compose -f deploy/docker-compose.yml exec telehook cat /app/logs/<file>`. |
+| Health                | Docker `HEALTHCHECK` on `GET /health` every 30 s: healthy for `ok` and `degraded`, unhealthy only for `down` (503, token rejected).                                     |
+| Network               | `atlas_net` (external), so Atlas can also check `http://telehook:3000/health` from inside Docker.                                                                       |
+| Limits and hardening  | 0.5 CPU, 512 MB (uploads are held in memory), read-only root filesystem with a `/tmp` tmpfs, `no-new-privileges`, `init: true`, json-file logs capped at 3 × 10 MB.     |
+| Redeploy after a pull | `docker compose -f deploy/docker-compose.yml up -d --build`                                                                                                             |
+
+**Exposure.** The Cloudflare Tunnel (host `cloudflared`) routes `https://telehook.yudistira.dev` to `http://127.0.0.1:2929`. Port 2929 is also open on the LAN, so servers there can post to `http://<server-lan-ip>:2929/api/send`. Never forward 2929 on the router: Docker-published ports bypass ufw. `/api/send` has no authentication, so through the tunnel it is **public** unless something in front protects it. Protect `/api/*` with Cloudflare Access (service tokens for `telehook-watch`, sent with `TELEHOOK_HEADER`), and let only `/health` bypass it (see [Uptime monitoring with `/health`](#uptime-monitoring-with-health)).
+
+**Rate limit.** Every request reaches the container from Docker's bridge gateway, so all clients share one rate-limit counter for `/api/send` (10 per minute by default). Raise `RATE_LIMIT_MAX_REQUESTS` in `.env` if several servers alert at once.
 
 ---
 

@@ -186,14 +186,13 @@ These need teleHook to receive Telegram updates (webhook or long polling), a new
 
 ## 12. Deployment and operations (OPS)
 
-| ID    | Feature                                                                  | Fit | Effort | Notes                                                      |
-| ----- | ------------------------------------------------------------------------ | --- | ------ | ---------------------------------------------------------- |
-| OPS-1 | Dockerfile and docker-compose (small image, non-root user, health check) | ★★★ | S      |                                                            |
-| OPS-2 | Helm chart                                                               | ★   | M      |                                                            |
-| OPS-3 | Several instances with a shared rate limit and queue (Redis)             | ★   | M      |                                                            |
-| OPS-4 | Single-file build (Node SEA or bun): no Node install needed on servers   | ★   | M      |                                                            |
-| OPS-5 | AppArmor profile and more systemd hardening                              | ★   | S      | `scripts/systemd/telehook.service` already restricts a lot |
-| OPS-6 | Automated releases: CI pipeline, changelog, version tags                 | ★★  | M      |                                                            |
+| ID    | Feature                                                                | Fit | Effort | Notes                                                      |
+| ----- | ---------------------------------------------------------------------- | --- | ------ | ---------------------------------------------------------- |
+| OPS-2 | Helm chart                                                             | ★   | M      |                                                            |
+| OPS-3 | Several instances with a shared rate limit and queue (Redis)           | ★   | M      |                                                            |
+| OPS-4 | Single-file build (Node SEA or bun): no Node install needed on servers | ★   | M      |                                                            |
+| OPS-5 | AppArmor profile and more systemd hardening                            | ★   | S      | `scripts/systemd/telehook.service` already restricts a lot |
+| OPS-6 | Automated releases: CI pipeline, changelog, version tags               | ★★  | M      |                                                            |
 
 ## 13. Code quality and maintenance (QA)
 
@@ -235,3 +234,4 @@ Features already in teleHook, for reference:
 | Interactive manual tester `test/fire.sh`, reading `.env`                                         | [testing.md](testing.md#manual-testing-with-testfiresh) |
 | QA-6: top-level README aligned with the current version (watcher, docs links, project structure) | [README.md](../README.md)                               |
 | OBS-1: public `GET /health` (ok/degraded/down) from a background `getMe` check, not rate limited | [api-reference.md](api-reference.md#get-health)         |
+| OPS-1: Dockerfile (non-root, health check) and `deploy/docker-compose.yml` on port 2929          | [integration.md](integration.md#a0-run-with-docker)     |

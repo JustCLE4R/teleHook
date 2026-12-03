@@ -3,3 +3,6 @@
 *.service text eol=lf
 *.timer text eol=lf
 *.conf.example text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+deploy/*.yml text eol=lf

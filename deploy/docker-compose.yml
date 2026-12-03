@@ -1,0 +1,71 @@
+# teleHook production deployment stack.
+#
+# One-time setup on the server:
+#   docker network create atlas_net        # skip if Atlas already created it
+#   cp .env.example .env && nano .env      # set TELEGRAM_BOT_TOKEN (required)
+#
+# Deploy / redeploy:
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#
+# Cloudflare Tunnel (host systemd `cloudflared`) routes https://telehook.yudistira.dev
+# to http://127.0.0.1:2929. Port 2929 is also published on all interfaces so servers
+# on the LAN can post alerts (http://<server-lan-ip>:2929/api/send). Never forward
+# 2929 on the router: Docker-published ports bypass ufw, so the NAT is the boundary.
+#
+# /api/send has NO authentication. Through the tunnel it is public unless Cloudflare
+# Access (or another auth layer) protects /api/*; only /health may bypass it.
+# See docs/integration.md#a0-run-with-docker.
+
+name: telehook
+
+services:
+  telehook:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: telehook:latest
+    container_name: telehook
+    restart: unless-stopped
+    init: true # forwards SIGTERM to node and reaps zombies
+    # Long enough for in-flight deliveries to finish their current Telegram call.
+    stop_grace_period: 15s
+    ports:
+      - "2929:3000"
+    # Holds TELEGRAM_BOT_TOKEN, which has no default, so the file is required.
+    env_file:
+      - path: ../.env
+        required: true
+    # Fixed inside the container, whatever a local .env says: the published port
+    # and the healthcheck expect 3000, and the error log must go to the volume.
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      ERROR_LOG_DIR: /app/logs
+    volumes:
+      # Daily JSONL error log (warnings and errors), kept ERROR_LOG_RETENTION_DAYS.
+      # Read it with: docker compose -f deploy/docker-compose.yml exec telehook ls /app/logs
+      - logs:/app/logs
+    networks:
+      # Atlas can also check http://telehook:3000/health over this network.
+      - atlas_net
+    cpus: "0.5"
+    # Uploads are held in memory: up to ~2 x MAX_ATTACHMENTS_PER_REQUEST x
+    # MAX_ATTACHMENT_SIZE_MB per request (100 MB with the defaults).
+    mem_limit: 512m
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  logs:
+
+networks:
+  atlas_net:
+    external: true

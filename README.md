@@ -50,6 +50,16 @@ npm run dev                       # development, restarts on file changes
 npm run build && npm run prod     # production build
 ```
 
+With Docker, the API is published on port **2929** (`.env` must set `TELEGRAM_BOT_TOKEN`):
+
+```bash
+docker network create atlas_net                            # once, unless Atlas created it
+docker compose -f deploy/docker-compose.yml up -d --build
+curl -si http://127.0.0.1:2929/health
+```
+
+Details, exposure and Cloudflare notes: [docs/integration.md](docs/integration.md#a0-run-with-docker).
+
 ## API
 
 ### `POST /api/send`
@@ -465,6 +475,9 @@ scripts/
 ├── telehook-watch.sh                # server watcher: checks and alerts with diagnostics; `send` command
 ├── telehook-watch.conf.example      # watcher settings (installed as /etc/telehook-watch.conf)
 └── systemd/                         # units for the watcher (timer) and for teleHook itself
+deploy/
+└── docker-compose.yml               # Docker stack: host port 2929, logs volume, atlas_net
+Dockerfile                           # two-stage node:24-slim image, non-root
 docs/                                # detailed reference; start at docs/README.md
 CLAUDE.md                            # guide for AI coding agents
 assets/                              # logo
