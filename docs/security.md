@@ -64,6 +64,7 @@ CORS is not enabled, so browsers also cannot _read_ responses from another origi
 - The guard runs **before** multipart parsing, so a rate-limited client cannot make the server buffer uploads.
 - 403/415 rejections happen before the guard and don't count. Everything after it, including 400s, does.
 - Counters are **in memory**: they reset on restart and are not shared between instances.
+- `GET /health` is exempt (`@SkipThrottle()` on `HealthController`): it only reads a cached status, and a monitor must not get 429 because other clients share its IP. Rate-limit it at the edge instead.
 - **Behind a reverse proxy**, all clients share the proxy's IP, and therefore one limit, unless Express `trust proxy` is enabled (e.g. `app.set('trust proxy', 1)` in `main.ts`). Enable it only when a proxy you control is in front; otherwise clients can spoof `X-Forwarded-For` to evade the limit.
 
 ### Input validation and limits
@@ -90,6 +91,15 @@ CORS is not enabled, so browsers also cannot _read_ responses from another origi
 - Per-chat `error` strings come from `TelegramApiError` messages that are built from fixed templates plus Telegram's own `description`. They are safe to return.
 - Unexpected exceptions return generic messages (`Unexpected error while sending the message`, Nest's `Internal server error`), and details go to the log.
 - `X-Powered-By` is disabled.
+
+### Public `/health`
+
+`GET /health` is meant to be reachable without authentication, so uptime monitors on the internet can call it. It is built to reveal nothing:
+
+- The body is only `{"status":"ok"}`, `{"status":"degraded"}` or `{"status":"down"}`. No version, host, error text, token or chat ID. Reasons are logged server-side, and only `TelegramApiError` messages are logged (they never contain the token).
+- It makes no outbound call. It serves the result of a background `getMe` check, so flooding it cannot make teleHook flood Telegram.
+- It parses no body and changes no state. Only GET and HEAD are routed. It is not rate limited by teleHook (see [Rate limiting](#rate-limiting)); limit it at Cloudflare or nginx.
+- A proxy must exempt exactly `/health` from authentication (nginx `location = /health`), never a prefix. See [integration.md](integration.md#uptime-monitoring-with-health).
 
 ## Rules for contributors
 

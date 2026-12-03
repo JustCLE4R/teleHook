@@ -18,6 +18,10 @@ AppModule (src/app.module.ts)
 │   ├── controller NotificationsController  (POST /api/send)
 │   ├── provider NotificationsService
 │   └── middleware rejectCrossSiteRequests, requireSupportedBody → forRoutes(NotificationsController)
+├── HealthModule                                                      health/
+│   ├── imports TelegramModule (same TelegramService instance)
+│   ├── controller HealthController  (GET /health; @SkipThrottle(): not rate limited)
+│   └── provider HealthService       (background getMe every 60 s; started in main.ts)
 └── provider APP_PIPE → ValidationPipe({ whitelist, forbidNonWhitelisted, transform, stopAtFirstError })
 ```
 
@@ -31,6 +35,7 @@ AppModule (src/app.module.ts)
 2. `app.useLogger(app.get(ErrorFileLogger))`. The buffered lines are flushed into it, so startup warnings and errors also reach the error log.
 3. `app.disable('x-powered-by')`, `app.enableShutdownHooks()`. On SIGTERM/SIGINT, `ErrorFileLogger.onApplicationShutdown()` flushes the log file.
 4. Reads `PORT`, calls `app.listen(port)` (all interfaces), and logs `Listening on port N` with context `Bootstrap`.
+5. `app.get(HealthService).start()` runs the first Telegram check and schedules the next ones. It is started here, not in a lifecycle hook, so tests that build the app make no background Telegram calls. The timer is `unref()`'d and cleared in `onModuleDestroy`.
 
 If environment validation fails, `ConfigModule` throws during module creation and the process exits with code 1. See [configuration.md](configuration.md#startup-validation).
 
@@ -96,6 +101,7 @@ The file bytes are copied into a `Blob` **once per attachment** in the controlle
 | Cross-site protection, allowed content types               | `notifications/notifications.module.ts`             |
 | Rate limit and 429 wording                                 | `rate-limit/`                                       |
 | Request IDs, error log files                               | `logging/`                                          |
+| `/health` status, background Telegram check                | `health/`                                           |
 
 ## Concurrency model
 

@@ -17,7 +17,7 @@ npm run lint && npm run build                    # always run before finishing a
 npx prettier --check "src/**/*.ts" "test/**/*.ts"
 ```
 
-Current totals: 104 unit tests, 77 e2e tests, all passing.
+Current totals: 113 unit tests, 93 e2e tests, all passing.
 
 ## The golden rule: tests never reach the network
 
@@ -50,6 +50,7 @@ Every test that expects Telegram calls replaces `fetch` with its own `vi.fn<type
 | `src/notifications/attachment.spec.ts`            | Photo detection (PNG/JPEG yes; text named `.png`, GIF, WebP, PDF, short files no), the 10 MiB boundary, file name cleanup                                             |
 | `src/logging/error-file.logger.spec.ts`           | JSONL format, Error objects, request ID, daily rotation, retention, disabled dir, unwritable dir                                                                      |
 | `src/rate-limit/rate-limit-message.spec.ts`       | 429 wording: seconds, minutes, plurals, rounding, never 0                                                                                                             |
+| `src/health/health.service.spec.ts`               | `getMe` timeout, check at start and every interval, stop on shutdown, logging only on change, no unsafe error text in logs                                            |
 
 Patterns used:
 
@@ -87,11 +88,13 @@ Patterns used:
 
 Groups: delivery basics, request IDs, retries, bad token, request validation (JSON), attachments (multipart) and their validation, cross-site requests, rate limiting, startup configuration.
 
+`test/health.e2e-spec.ts` builds the app the same way, with a `fetchMock` that fails any call it is not told to expect. The background check is not started in tests (only `main.ts` starts it); each test runs `checkWith(answer)`, which mocks one `getMe` reply and calls `HealthService.check()`. It covers ok, degraded (unreachable, timeout, 5xx, 429, not checked yet, stale after 3 intervals, with `Date` faked), down (401 → 503), recovery, the exact body, `no-store` and no `ETag`, no outbound call per request, no credentials or cross-site check, HEAD, no redirect, 404 for POST, and no rate limit (100 requests pass, and `/api/send` keeps its full budget).
+
 The startup test uses `vi.stubEnv('TELEGRAM_BOT_TOKEN', '')` and `vi.resetModules()` to import a fresh `AppModule`, and expects compilation to fail with the token message.
 
 ## Writing a new test: checklist
 
-- Put unit tests next to the source; e2e tests in `test/notifications.e2e-spec.ts`.
+- Put unit tests next to the source; e2e tests in `test/notifications.e2e-spec.ts` (or `test/health.e2e-spec.ts` for `/health`).
 - Mock `fetch` explicitly. Assert both the HTTP response and what was sent (`telegramCalls()` / `fetchMock.mock.calls`).
 - For any rejection, assert `expect(fetchMock).not.toHaveBeenCalled()`. That is the "nothing is sent before validation" invariant.
 - Assert full error strings (`toEqual([...])`). Messages are part of the contract.

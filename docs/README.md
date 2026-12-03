@@ -7,7 +7,7 @@ The detailed reference for teleHook. It is written so that an AI coding agent or
 
 ## What teleHook is
 
-A small, stateless NestJS service with one endpoint, `POST /api/send`. It delivers a message, optionally with files, to the Telegram chats named in each request, and reports the outcome per chat. It is built as an alert channel for server health checks, so it delivers the alert text first, retries flaky connections, prefers a duplicate over a lost alert, and reports everything that went wrong.
+A small, stateless NestJS service with one delivery endpoint, `POST /api/send`, plus a public `GET /health` for uptime monitors. It delivers a message, optionally with files, to the Telegram chats named in each request, and reports the outcome per chat. It is built as an alert channel for server health checks, so it delivers the alert text first, retries flaky connections, prefers a duplicate over a lost alert, and reports everything that went wrong.
 
 ## Documents
 

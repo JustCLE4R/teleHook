@@ -146,6 +146,11 @@ Internal failures (a bug, details only in the log):
 | error | `NotificationsService` | `Telegram rejected the bot token; check TELEGRAM_BOT_TOKEN`                          |
 | error | `NotificationsService` | `Unexpected error while delivering to chat <id>` (+ stack)                           |
 | error | `ExceptionsHandler`    | `<exception message>` (+ stack)                                                      |
+| warn  | `HealthService`        | `Telegram health check failed: <reason>; /health reports degraded`                   |
+| error | `HealthService`        | `Telegram health check failed: <reason>; /health reports down`                       |
+| log   | `HealthService`        | `Telegram health check passed again; /health reports ok`                             |
+
+`HealthService` logs only when the outcome of its background check changes, so an outage adds one line, not one per minute. `<reason>` is a `TelegramApiError` message (section 4), or `unexpected error` for anything else. `/health` responses never contain it; their bodies are only `{"status":"ok"}`, `{"status":"degraded"}` and `{"status":"down"}` (see [api-reference.md](api-reference.md#get-health)). A check that fails with a network error also logs `TelegramService`'s `Request to Telegram failed: <CODE>` line, on every check.
 
 stderr (not through the logger, printed at most once per process):
 

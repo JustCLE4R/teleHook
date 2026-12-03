@@ -59,10 +59,37 @@ curl -sS http://127.0.0.1:3000/api/send -F chat_ids=<your chat id> -F "message=t
           proxy_set_header Host $host;
           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
       }
+      # Public status for uptime monitors (GET /health). Exact match: only this
+      # path skips authentication; /api/ above still requires it.
+      location = /health {
+          limit_except GET { deny all; }   # GET also allows HEAD
+          proxy_pass http://127.0.0.1:3000;
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_read_timeout 5s;
+      }
   }
   ```
 
   Behind a proxy, every client shares the proxy's IP for the rate limit (10 requests/minute by default). Raise `RATE_LIMIT_MAX_REQUESTS`, or enable Express `trust proxy` in `src/main.ts` (see [security.md](security.md#rate-limiting)).
+
+### Uptime monitoring with `/health`
+
+`GET /health` answers `200 {"status":"ok"}`, `200 {"status":"degraded"}` or `503 {"status":"down"}` from a background Telegram check (contract in [api-reference.md](api-reference.md#get-health)). It needs no credentials, so the proxy must let it through without authentication, as in the `location = /health` block above. Check it after a deploy:
+
+```bash
+curl -si https://telehook.yudistira.dev/health
+# expect: HTTP/2 200, cache-control: no-store, body {"status":"ok"}
+```
+
+**Behind Cloudflare.** None of this lives in the repo; set it in the Cloudflare dashboard for the zone:
+
+- **Cache:** Cloudflare does not cache JSON by default and honours `Cache-Control: no-store`. To be explicit, and to override any "Cache Everything" page rule, add a Cache Rule: _URI Path equals `/health`_ → **Bypass cache**. Check that no Page Rule or Transform Rule rewrites or redirects `/health`.
+- **Cloudflare Access:** if an Access application protects the hostname, add a second application for exactly `telehook.yudistira.dev/health` with a **Bypass** policy (Include: Everyone). Otherwise Atlas is redirected to the Access login page on another host, which it counts as down.
+- **WAF and bots:** Bot Fight Mode, Browser Integrity Check or a managed challenge would answer Atlas with a challenge page. If one is enabled, add a WAF custom rule _URI Path equals `/health`_ → **Skip** those features. Keep a Cloudflare rate-limiting rule on the path if you want edge protection.
+- **Redirects:** "Always Use HTTPS" redirects only on the same host, which Atlas follows. Monitor the `https://` URL anyway.
+
+**Rate limit.** teleHook does not rate-limit `/health`: a request only reads the cached status, so it costs almost nothing, and a monitor can never get a 429 because other clients share the proxy's IP. For abuse protection, add a Cloudflare rate-limiting rule on _URI Path equals `/health`_ (generous, e.g. 60 requests per minute per IP), or nginx `limit_req` in the `location = /health` block.
 
 ---
 

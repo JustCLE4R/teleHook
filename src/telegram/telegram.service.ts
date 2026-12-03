@@ -100,6 +100,15 @@ export class TelegramService {
     return this.call('sendPhoto', fileForm(chatId, 'photo', file, options));
   }
 
+  /**
+   * Checks that Telegram is reachable and accepts the bot token. Made once,
+   * without retries, so that a health check sees the current state. Throws a
+   * TelegramApiError on failure.
+   */
+  async getMe(timeoutMs: number): Promise<void> {
+    await this.post('getMe', '{}', timeoutMs);
+  }
+
   /** Uploads a file unchanged. Same outcome contract as sendMessage. */
   sendDocument(
     chatId: string,
@@ -145,6 +154,7 @@ export class TelegramService {
   private async post(
     method: string,
     body: string | FormData,
+    timeoutMs = this.timeoutMs,
   ): Promise<number | undefined> {
     let response: Response;
     let rawBody: string;
@@ -157,11 +167,11 @@ export class TelegramService {
             ? { 'Content-Type': 'application/json' }
             : undefined,
         body,
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       rawBody = await response.text();
     } catch (error) {
-      throw this.toTransportError(error);
+      throw this.toTransportError(error, timeoutMs);
     }
 
     const parsed = parseTelegramResponse(rawBody);
@@ -172,14 +182,17 @@ export class TelegramService {
     throw toApiError(response.status, parsed);
   }
 
-  private toTransportError(error: unknown): TelegramApiError {
+  private toTransportError(
+    error: unknown,
+    timeoutMs: number,
+  ): TelegramApiError {
     if (
       error instanceof Error &&
       (error.name === 'TimeoutError' || error.name === 'AbortError')
     ) {
       return new TelegramApiError(
         'timeout',
-        `Telegram did not respond within ${this.timeoutMs} ms; delivery could not be confirmed`,
+        `Telegram did not respond within ${timeoutMs} ms; delivery could not be confirmed`,
       );
     }
     // Only the error code is used: fetch error messages can contain the

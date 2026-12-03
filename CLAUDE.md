@@ -4,7 +4,7 @@ Guidance for AI coding agents working on teleHook. Read this first. Detailed ref
 
 ## What teleHook is
 
-A small, stateless NestJS 12 REST service with one endpoint, `POST /api/send`. Each request names Telegram chat IDs and a message, optionally with files (screenshots, graphs, logs, diagnostic reports). The service delivers them through the Telegram Bot API and reports the outcome per chat.
+A small, stateless NestJS 12 REST service with one delivery endpoint, `POST /api/send`, plus a public `GET /health` for uptime monitors. Each request names Telegram chat IDs and a message, optionally with files (screenshots, graphs, logs, diagnostic reports). The service delivers them through the Telegram Bot API and reports the outcome per chat.
 
 It is an **alert delivery channel** for server health checks: a script on a server detects a problem, collects diagnostics and posts them here. `scripts/telehook-watch.sh` is that script. The purpose drives the design: deliver the alert text first, retry flaky connections, prefer a duplicate over a lost alert, and report everything that went wrong.
 
@@ -89,6 +89,8 @@ cd test && ./fire.sh              # interactive manual tester (sends REAL messag
 | `src/config/env.validation.ts`                            | Environment schema and startup validation                                                                        | `EnvironmentVariables`, `validateEnv()`                                                |
 | `src/rate-limit/rate-limit.module.ts`                     | Throttler setup and the global `ThrottlerGuard`                                                                  | `RateLimitModule`                                                                      |
 | `src/rate-limit/rate-limit-message.ts`                    | 429 message with the wait in words                                                                               | `rateLimitMessage()`                                                                   |
+| `src/health/health.service.ts`                            | Background `getMe` every 60 s; cached ok/degraded/down; stale after 3 intervals; started in `main.ts`            | `HealthService`, `HealthStatus`                                                        |
+| `src/health/health.controller.ts`                         | `GET /health`: body only `{"status":...}`, 200/503, `no-store`, not rate limited                                 | `HealthController`                                                                     |
 | `src/logging/logging.module.ts`                           | Provides `ErrorFileLogger`; applies `assignRequestId` to all routes                                              | `LoggingModule`                                                                        |
 | `src/logging/request-context.ts`                          | Request IDs via `AsyncLocalStorage`; `X-Request-Id` header                                                       | `assignRequestId()`, `currentRequestId()`                                              |
 | `src/logging/error-file.logger.ts`                        | Console logger that also appends warn/error to daily JSONL files                                                 | `ErrorFileLogger`, `ErrorLogEntry`                                                     |
@@ -102,6 +104,7 @@ cd test && ./fire.sh              # interactive manual tester (sends REAL messag
 | `src/notifications/dto/send-notification.dto.ts`          | Request body validation rules and messages                                                                       | `SendNotificationDto`, `TELEGRAM_MAX_MESSAGE_LENGTH`                                   |
 | `test/setup.ts`                                           | Shared test setup: blocks unmocked `fetch`, restores mocks                                                       | —                                                                                      |
 | `test/notifications.e2e-spec.ts`                          | End-to-end tests of the full app (mocked Telegram)                                                               | —                                                                                      |
+| `test/health.e2e-spec.ts`                                 | End-to-end tests of `GET /health`                                                                                | —                                                                                      |
 | `test/fire.sh`, `test/files/`                             | Interactive manual tester (reads `.env`) and its sample files                                                    | —                                                                                      |
 | `scripts/telehook-watch.sh`                               | Server watcher: disk, memory, load, services, URLs; alerts with diagnostics; `send` command                      | `check`, `test`, `send`                                                                |
 | `scripts/telehook-watch.conf.example`, `scripts/systemd/` | Watcher settings template; systemd units for the watcher and for teleHook                                        | —                                                                                      |
@@ -115,7 +118,7 @@ Unit tests sit next to their source as `*.spec.ts`.
 Details and the reasons behind them are in [docs/development.md](docs/development.md).
 
 - **Imports.** Relative imports end in `.js`. Types in decorated signatures use `import type` (required by `isolatedModules` + `emitDecoratorMetadata`). Mixed imports use inline `type`.
-- **Folders.** One folder per concern (`config`, `rate-limit`, `logging`, `telegram`, `notifications`). There is no `common/` folder; helpers live with the feature that uses them.
+- **Folders.** One folder per concern (`config`, `rate-limit`, `logging`, `telegram`, `notifications`, `health`). There is no `common/` folder; helpers live with the feature that uses them.
 - **Configuration.** Read it once in the constructor with `config.get('NAME', { infer: true })` into `private readonly` fields.
 - **Constants.** `UPPER_SNAKE_CASE` at the top of the file, each with a `/** … */` explaining the value. Module-private helper functions go at the bottom of the file.
 - **Comments.** Explain _why_: constraints, Telegram limits, security reasons. Don't describe what the code plainly does.

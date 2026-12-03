@@ -2,7 +2,7 @@
 
 The complete HTTP contract of teleHook. Every message string below is copied from the source; [error-catalog.md](error-catalog.md) lists them all by origin.
 
-There is exactly one endpoint. Any other method or path returns Nest's 404, e.g. `{"message":"Cannot GET /api/send","error":"Not Found","statusCode":404}`.
+There are two endpoints: `POST /api/send` delivers messages, and [`GET /health`](#get-health) reports status to uptime monitors. Any other method or path returns Nest's 404, e.g. `{"message":"Cannot GET /api/send","error":"Not Found","statusCode":404}`.
 
 ## `POST /api/send`
 
@@ -245,3 +245,21 @@ curl notes:
 - After a `delivery could not be confirmed` error, resending may duplicate. The service has already retried.
 - Attach only non-empty files within the size limit. One bad file rejects the whole request, alert included. See the README's snapshot recipe and `test/fire.sh` option 8.
 - Send `X-Request-Id` (e.g. the check name plus a timestamp) to correlate with the server's error log.
+
+## `GET /health`
+
+Status for uptime monitors, such as Atlas checking `https://telehook.yudistira.dev/health` every minute. It is public: no credentials, and the cross-site and content-type checks of `/api/send` do not apply. `HEAD /health` gives the same status code and headers without a body.
+
+| Status   | HTTP | Body                    | When                                                                                                                                                    |
+| -------- | ---- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ok       | 200  | `{"status":"ok"}`       | The last background check passed: Telegram answered `getMe` and accepts the bot token.                                                                  |
+| degraded | 200  | `{"status":"degraded"}` | teleHook accepts requests, but the last check failed for a reason that may pass: Telegram unreachable, timed out (5 s), HTTP 5xx, 429 or another error. |
+| degraded | 200  | `{"status":"degraded"}` | No check has finished yet (the first few seconds after startup), or the last one finished more than 3 minutes ago (3 intervals).                        |
+| down     | 503  | `{"status":"down"}`     | Telegram rejected the bot token (HTTP 401/404). Every delivery would fail until the token is fixed and teleHook restarted.                              |
+
+- **Background check.** `HealthService` calls Telegram's `getMe` once at startup and then every 60 s, with a 5 s timeout and no retries. The endpoint only reads the last result, so a request never causes outbound traffic and answers in about a millisecond.
+- **The body is always exactly `{"status":"..."}`.** The endpoint is public, so the reason is never in the response. It goes to the log once, when it changes (see [error-catalog.md](error-catalog.md#6-log-lines-console-warnerror-also-in-the-error-log)).
+- **Headers.** `Cache-Control: no-store`, `Content-Type: application/json; charset=utf-8`, and `X-Request-Id`. No `X-RateLimit-*` headers, since it is not rate limited. No `ETag`, so a conditional request can never get a 304.
+- **Missing configuration.** If the bot token is missing or malformed, teleHook does not start, so the proxy answers instead (e.g. nginx's 502) and monitors see the service as down.
+- **No rate limit.** `HealthController` uses `@SkipThrottle()`, so `/health` is never answered with 429 and doesn't count toward the `/api/send` limit. A request only reads the cached status, so serving it costs almost nothing. For abuse protection, rate-limit it at the edge (Cloudflare or nginx).
+- **No redirects.** `/health` and `/health/` both answer directly.

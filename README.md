@@ -274,6 +274,22 @@ Common per-chat `error` values:
 - Retries keep the HTTP request open: with the defaults, one Telegram call can take up to about 47 seconds (4 attempts of 10 seconds plus 7 seconds of waiting). Give callers a generous timeout. `TELEGRAM_REQUEST_TIMEOUT_MS` applies to each upload too; raise it if large files time out on a slow link.
 - If Telegram rejects the bot token, the remaining chats are skipped and the API responds 500.
 
+### `GET /health`
+
+A public status endpoint for uptime monitors. It needs no credentials, and its body is only ever the status:
+
+| HTTP | Body                    | Meaning                                                                                                                    |
+| ---- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 200  | `{"status":"ok"}`       | Telegram accepts the bot token                                                                                             |
+| 200  | `{"status":"degraded"}` | teleHook is running, but Telegram is unreachable, slow or failing, or the last check is missing or more than 3 minutes old |
+| 503  | `{"status":"down"}`     | Telegram rejected the bot token, so no alert can be delivered                                                              |
+
+teleHook checks Telegram (`getMe`, 5 s timeout) at startup and every 60 seconds in the background, and `/health` serves the last result. A request never contacts Telegram. Responses carry `Cache-Control: no-store`. `/health` is not rate limited and doesn't count toward the `/api/send` limit. Reasons for failures go to the log, never to the response. Behind an authenticating proxy or Cloudflare, let exactly `/health` through without authentication: see [docs/integration.md](docs/integration.md#uptime-monitoring-with-health). Full contract: [docs/api-reference.md](docs/api-reference.md#get-health).
+
+```bash
+curl -si http://localhost:3000/health
+```
+
 ## Error log
 
 Warnings and errors are printed to the console, and also appended to a daily file in `ERROR_LOG_DIR`, `errors-YYYY-MM-DD.jsonl` (UTC dates), one JSON object per line. Files older than `ERROR_LOG_RETENTION_DAYS` are deleted. If the file cannot be written, this is reported once on stderr and the service keeps running.
@@ -388,7 +404,7 @@ To test without touching Telegram at all, see [docs/testing.md](docs/testing.md#
 
 ## Security considerations
 
-The endpoint is intentionally unauthenticated. Anyone who can reach it can:
+`POST /api/send` is intentionally unauthenticated. (`GET /health` is public by design and reveals only `ok`, `degraded` or `down`.) Anyone who can reach `/api/send` can:
 
 - **Send any text or file, as your bot, to any chat the bot can reach.** That includes every user who started the bot, every group it belongs to, and every channel where it can post. This enables spam, phishing or malware under your bot's name.
 - **Probe chat IDs.** Per-chat errors show whether the bot can reach a given chat.
@@ -427,6 +443,10 @@ src/
 ├── telegram/
 │   ├── telegram.module.ts
 │   └── telegram.service.ts          # Bot API client: messages and uploads, timeout, error mapping, retries
+├── health/
+│   ├── health.controller.ts         # GET /health: {"status":"ok" | "degraded" | "down"}
+│   ├── health.service.ts            # background Telegram check (getMe every 60 s)
+│   └── health.module.ts
 └── notifications/
     ├── notifications.module.ts      # also rejects cross-site browser requests and unsupported bodies
     ├── notifications.controller.ts  # POST /api/send
@@ -437,6 +457,7 @@ src/
         └── send-notification.dto.ts # request validation
 test/
 ├── notifications.e2e-spec.ts        # end-to-end tests of the full app (Telegram mocked)
+├── health.e2e-spec.ts               # end-to-end tests of GET /health
 ├── setup.ts                         # blocks real network calls in tests
 ├── fire.sh                          # interactive manual tester against a running server
 └── files/                           # sample files for fire.sh

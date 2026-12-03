@@ -279,6 +279,45 @@ describe('TelegramService', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  describe('getMe', () => {
+    it('posts to getMe and resolves when Telegram accepts the token', async () => {
+      fetchMock.mockResolvedValue(
+        telegramResponse(200, { ok: true, result: { id: 1, is_bot: true } }),
+      );
+
+      await expect(createService().getMe(1_000)).resolves.toBeUndefined();
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe(`${BOT_URL}/getMe`);
+      expect(init?.method).toBe('POST');
+    });
+
+    it('throws unauthorized when the token is rejected', async () => {
+      fetchMock.mockResolvedValue(failure(401, 'Unauthorized'));
+
+      await expect(createService().getMe(1_000)).rejects.toMatchObject({
+        reason: 'unauthorized',
+      });
+    });
+
+    it('uses its own timeout and never retries', async () => {
+      fetchMock.mockImplementation(
+        (_url, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(init.signal?.reason),
+            );
+          }),
+      );
+
+      await expect(createService(10_000, 3).getMe(20)).rejects.toMatchObject({
+        reason: 'timeout',
+        message:
+          'Telegram did not respond within 20 ms; delivery could not be confirmed',
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('fails without retrying when retries are disabled', async () => {
     fetchMock.mockResolvedValue(rateLimited(1));
 

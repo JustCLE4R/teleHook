@@ -15,7 +15,7 @@ When you implement an item, move it to [Done](#done) with a short note, and upda
 The five items with the best value for the current setup:
 
 1. **SEC-1 API key authentication.** The production instance appears to be reachable from the internet, and teleHook has no login.
-2. **OBS-1 `/health` endpoint** plus **AGT-4 heartbeat alerts**, to find out when teleHook itself, or a whole server, goes silent.
+2. **AGT-4 heartbeat alerts**, to find out when a whole server goes silent. (OBS-1 `/health` is done and covers teleHook itself.)
 3. **MED-6 Skip bad attachments with a warning**, instead of rejecting the alert ([decisions.md D2](decisions.md#d2-strict-validation-reject-instead-of-fix)).
 4. **INT-1 / INT-2 Alertmanager and Grafana webhooks**, if those tools are in use.
 5. **BOT-1 Acknowledge and snooze buttons**, which stop repeat alerts during an incident.
@@ -164,7 +164,6 @@ These need teleHook to receive Telegram updates (webhook or long polling), a new
 
 | ID    | Feature                                                                           | Fit | Effort | Notes                          |
 | ----- | --------------------------------------------------------------------------------- | --- | ------ | ------------------------------ |
-| OBS-1 | `/health` endpoint: liveness, readiness, token check via `getMe`                  | ★★★ | S      | Keep it out of the rate limit  |
 | OBS-2 | Prometheus `/metrics`: requests, deliveries, failures by reason, retries, latency | ★★  | M      |                                |
 | OBS-3 | Status page with recent failure rates                                             | ★   | M      |                                |
 | OBS-4 | Self-alerting: warn an admin chat when the failure rate rises                     | ★★  | M      |                                |
@@ -235,3 +234,4 @@ Features already in teleHook, for reference:
 | `telehook-watch` server agent and systemd units                                                  | [integration.md](integration.md)                        |
 | Interactive manual tester `test/fire.sh`, reading `.env`                                         | [testing.md](testing.md#manual-testing-with-testfiresh) |
 | QA-6: top-level README aligned with the current version (watcher, docs links, project structure) | [README.md](../README.md)                               |
+| OBS-1: public `GET /health` (ok/degraded/down) from a background `getMe` check, not rate limited | [api-reference.md](api-reference.md#get-health)         |

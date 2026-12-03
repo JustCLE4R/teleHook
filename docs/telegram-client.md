@@ -17,6 +17,7 @@ class TelegramService {
     file: TelegramFile,
     options?: SendFileOptions,
   ): Promise<SendResult>;
+  getMe(timeoutMs: number): Promise<void>; // health check: one attempt, own timeout, never retried
 }
 
 interface SendResult {
@@ -51,7 +52,9 @@ type TelegramFailureReason =
   | 'invalid_response';
 ```
 
-The methods resolve only when Telegram confirms delivery (`HTTP 2xx` and `"ok": true`) and throw a `TelegramApiError` otherwise. Unexpected non-Telegram errors cannot escape `post()`, which wraps transport errors too.
+`getMe` is used only by `HealthService` for `/health`. It throws the same `TelegramApiError`s (`unauthorized` for a rejected token), but makes a single attempt with the caller's timeout, so the health check reports the current state and the next check comes soon anyway.
+
+The send methods resolve only when Telegram confirms delivery (`HTTP 2xx` and `"ok": true`) and throw a `TelegramApiError` otherwise. Unexpected non-Telegram errors cannot escape `post()`, which wraps transport errors too.
 
 ## HTTP requests
 
