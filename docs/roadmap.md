@@ -186,13 +186,13 @@ These need teleHook to receive Telegram updates (webhook or long polling), a new
 
 ## 12. Deployment and operations (OPS)
 
-| ID    | Feature                                                                | Fit | Effort | Notes                                                      |
-| ----- | ---------------------------------------------------------------------- | --- | ------ | ---------------------------------------------------------- |
-| OPS-2 | Helm chart                                                             | ★   | M      |                                                            |
-| OPS-3 | Several instances with a shared rate limit and queue (Redis)           | ★   | M      |                                                            |
-| OPS-4 | Single-file build (Node SEA or bun): no Node install needed on servers | ★   | M      |                                                            |
-| OPS-5 | AppArmor profile and more systemd hardening                            | ★   | S      | `scripts/systemd/telehook.service` already restricts a lot |
-| OPS-6 | Automated releases: CI pipeline, changelog, version tags               | ★★  | M      |                                                            |
+| ID    | Feature                                                                | Fit | Effort | Notes                                                       |
+| ----- | ---------------------------------------------------------------------- | --- | ------ | ----------------------------------------------------------- |
+| OPS-2 | Helm chart                                                             | ★   | M      |                                                             |
+| OPS-3 | Several instances with a shared rate limit and queue (Redis)           | ★   | M      |                                                             |
+| OPS-4 | Single-file build (Node SEA or bun): no Node install needed on servers | ★   | M      |                                                             |
+| OPS-5 | AppArmor or seccomp profile for the container                          | ★   | S      | Compose already sets read-only, non-root, no-new-privileges |
+| OPS-6 | Automated releases: CI pipeline, changelog, version tags               | ★★  | M      |                                                             |
 
 ## 13. Code quality and maintenance (QA)
 
@@ -220,18 +220,18 @@ These need teleHook to receive Telegram updates (webhook or long polling), a new
 
 Features already in teleHook, for reference:
 
-| Feature                                                                                          | Where documented                                        |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| JSON text messages to many chats, per-chat results (200/207)                                     | [api-reference.md](api-reference.md)                    |
-| File attachments over multipart; photos detected by content; photo → file fallback               | [delivery.md](delivery.md#photo-or-document)            |
-| Single file sent with the message as its caption; several files as silent replies                | [delivery.md](delivery.md#choosing-the-mode-per-chat)   |
-| Retries of temporary failures, with warnings in the response                                     | [telegram-client.md](telegram-client.md#retry-policy)   |
-| Text fallback when a captioned file can't be delivered                                           | [delivery.md](delivery.md#caption-mode)                 |
-| Cross-site browser protection, strict validation, upload limits                                  | [security.md](security.md)                              |
-| Per-IP rate limit with a countdown in the 429 message                                            | [api-reference.md](api-reference.md#error-responses)    |
-| Structured error log (JSONL) with request IDs and retention                                      | [logging.md](logging.md)                                |
-| `telehook-watch` server agent and systemd units                                                  | [integration.md](integration.md)                        |
-| Interactive manual tester `test/fire.sh`, reading `.env`                                         | [testing.md](testing.md#manual-testing-with-testfiresh) |
-| QA-6: top-level README aligned with the current version (watcher, docs links, project structure) | [README.md](../README.md)                               |
-| OBS-1: public `GET /health` (ok/degraded/down) from a background `getMe` check, not rate limited | [api-reference.md](api-reference.md#get-health)         |
-| OPS-1: Dockerfile (non-root, health check) and `deploy/docker-compose.yml` on port 2929          | [integration.md](integration.md#a0-run-with-docker)     |
+| Feature                                                                                          | Where documented                                            |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| JSON text messages to many chats, per-chat results (200/207)                                     | [api-reference.md](api-reference.md)                        |
+| File attachments over multipart; photos detected by content; photo → file fallback               | [delivery.md](delivery.md#photo-or-document)                |
+| Single file sent with the message as its caption; several files as silent replies                | [delivery.md](delivery.md#choosing-the-mode-per-chat)       |
+| Retries of temporary failures, with warnings in the response                                     | [telegram-client.md](telegram-client.md#retry-policy)       |
+| Text fallback when a captioned file can't be delivered                                           | [delivery.md](delivery.md#caption-mode)                     |
+| Cross-site browser protection, strict validation, upload limits                                  | [security.md](security.md)                                  |
+| Per-IP rate limit with a countdown in the 429 message                                            | [api-reference.md](api-reference.md#error-responses)        |
+| Structured error log (JSONL) with request IDs and retention                                      | [logging.md](logging.md)                                    |
+| `telehook-watch` server agent and systemd units                                                  | [integration.md](integration.md)                            |
+| Interactive manual tester `test/fire.sh`, reading `.env`                                         | [testing.md](testing.md#manual-testing-with-testfiresh)     |
+| QA-6: top-level README aligned with the current version (watcher, docs links, project structure) | [README.md](../README.md)                                   |
+| OBS-1: public `GET /health` (ok/degraded/down) from a background `getMe` check, not rate limited | [api-reference.md](api-reference.md#get-health)             |
+| OPS-1: Dockerfile (non-root, health check) and `deploy/docker-compose.yml` on port 2929          | [integration.md](integration.md#a-run-telehook-with-docker) |

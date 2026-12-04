@@ -161,7 +161,7 @@ Example, from a real run with one dropped connection:
 
 ```json
 {
-  "chat_id": "5064323191",
+  "chat_id": "123456789",
   "success": true,
   "warnings": [
     "Message: attempt 1 failed and was retried: Could not reach Telegram (ECONNRESET); delivery could not be confirmed"
@@ -248,7 +248,7 @@ curl notes:
 
 ## `GET /health`
 
-Status for uptime monitors, such as Atlas checking `https://telehook.yudistira.dev/health` every minute. It is public: no credentials, and the cross-site and content-type checks of `/api/send` do not apply. `HEAD /health` gives the same status code and headers without a body.
+Status for uptime monitors, such as Atlas checking it every minute. It needs no credentials, and the cross-site and content-type checks of `/api/send` do not apply. `HEAD /health` gives the same status code and headers without a body.
 
 | Status   | HTTP | Body                    | When                                                                                                                                                    |
 | -------- | ---- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |

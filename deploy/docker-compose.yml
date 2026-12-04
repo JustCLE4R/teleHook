@@ -7,14 +7,14 @@
 # Deploy / redeploy:
 #   docker compose -f deploy/docker-compose.yml up -d --build
 #
-# Cloudflare Tunnel (host systemd `cloudflared`) routes https://telehook.yudistira.dev
-# to http://127.0.0.1:2929. Port 2929 is also published on all interfaces so servers
-# on the LAN can post alerts (http://<server-lan-ip>:2929/api/send). Never forward
-# 2929 on the router: Docker-published ports bypass ufw, so the NAT is the boundary.
+# teleHook is meant for a private network. Port 2929 is published on all interfaces
+# so servers on the LAN can post alerts (http://<server-lan-ip>:2929/api/send).
+# Never forward 2929 on the router: Docker-published ports bypass ufw, so the NAT
+# is the boundary.
 #
-# /api/send has NO authentication. Through the tunnel it is public unless Cloudflare
-# Access (or another auth layer) protects /api/*; only /health may bypass it.
-# See docs/integration.md#a0-run-with-docker.
+# /api/send has NO authentication. If you expose it temporarily (e.g. a Cloudflare
+# Tunnel to http://127.0.0.1:2929), protect /api/* for that whole time; only /health
+# may bypass it. See docs/integration.md#exposure.
 
 name: telehook
 
@@ -27,8 +27,10 @@ services:
     container_name: telehook
     restart: unless-stopped
     init: true # forwards SIGTERM to node and reaps zombies
-    # Long enough for in-flight deliveries to finish their current Telegram call.
-    stop_grace_period: 15s
+    # On SIGTERM teleHook stops accepting connections and finishes the requests in
+    # flight. One Telegram call can take ~47 s with retries (4 x 10 s + backoff),
+    # so give it a minute before Docker kills it and cuts an alert off.
+    stop_grace_period: 60s
     ports:
       - "2929:3000"
     # Holds TELEGRAM_BOT_TOKEN, which has no default, so the file is required.

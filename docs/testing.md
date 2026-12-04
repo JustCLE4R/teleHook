@@ -109,7 +109,7 @@ An interactive menu that sends real requests. Run it from `test/` (its sample fi
 cd test && ./fire.sh
 ```
 
-Settings come from the project's `.env` (the same file as the server). It reads only `PORT`, `MAX_ATTACHMENTS_PER_REQUEST`, `MAX_ATTACHMENT_SIZE_MB`, `TELEHOOK_API_URL` and `TELEHOOK_CHAT_IDS`, and never `source`s the file. A shell variable wins over `.env`, which wins over the defaults (`http://localhost:$PORT/api/send`; chats `5064323191,-5441480508`; 5 files; 10 MB). `TELEHOOK_ENV_FILE` points it at another env file. Press `s` to change the URL and chat IDs while it runs.
+Settings come from the project's `.env` (the same file as the server). It reads only `PORT`, `MAX_ATTACHMENTS_PER_REQUEST`, `MAX_ATTACHMENT_SIZE_MB`, `TELEHOOK_API_URL` and `TELEHOOK_CHAT_IDS`, and never `source`s the file. A shell variable wins over `.env`, which wins over the defaults (`http://localhost:$PORT/api/send`; 5 files; 10 MB). `TELEHOOK_CHAT_IDS` has **no default**: options 1–9 and `h` refuse to run until it is set, so a forgotten setting never sends to someone else's chats. The rejected-request tests use the placeholder chat ID `123456789`, which never receives anything because those requests are refused before any Telegram call. `TELEHOOK_ENV_FILE` points it at another env file. Press `s` to change the URL and chat IDs while it runs.
 
 | Key | Sends to Telegram? | Case                                                  | Expected           |
 | --- | ------------------ | ----------------------------------------------------- | ------------------ |

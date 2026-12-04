@@ -4,27 +4,27 @@ All configuration comes from environment variables, validated once at startup by
 
 ## Sources and precedence
 
-1. **Real environment variables** (shell, systemd, Docker, CI) take precedence.
-2. **`.env`** in the **current working directory**, loaded by `@nestjs/config`. It is not resolved relative to the project, so start the app from the project root, or set `WorkingDirectory` in systemd.
+1. **Real environment variables** (shell, Docker, CI) take precedence. In Docker, Compose passes the repository's `.env` as environment variables (`env_file`) and fixes `PORT=3000` and `ERROR_LOG_DIR=/app/logs`; no `.env` file is copied into the image.
+2. **`.env`** in the **current working directory**, loaded by `@nestjs/config`. It is not resolved relative to the project, so when running with npm, start the app from the project root.
 3. **Defaults** declared on `EnvironmentVariables`.
 
 `.env` is git-ignored (`.env`, `.env.*`, except `.env.example`). `.env.example` is the documented template.
 
 ## Variables
 
-| Variable                      | Type    | Default      | Allowed             | Used by                    | Effect                                                                                                         |
-| ----------------------------- | ------- | ------------ | ------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `TELEGRAM_BOT_TOKEN`          | string  | **required** | `^\d+:[\w-]+$`      | `TelegramService`          | Bot token from @BotFather, `<bot id>:<secret>`. Part of every Bot API URL.                                     |
-| `PORT`                        | integer | `3000`       | 1–65535             | `main.ts`                  | HTTP port. The server listens on all interfaces.                                                               |
-| `MAX_RECIPIENTS_PER_REQUEST`  | integer | `20`         | 1–100               | `NotificationsService`     | Maximum `chat_ids` per request (400 above it).                                                                 |
-| `MAX_ATTACHMENTS_PER_REQUEST` | integer | `5`          | 1–10                | `MultipartFormInterceptor` | Maximum files per request (multer `files` limit).                                                              |
-| `MAX_ATTACHMENT_SIZE_MB`      | integer | `10`         | 1–50                | `MultipartFormInterceptor` | Maximum size per file, in MiB (× 1024 × 1024). Telegram accepts bot uploads up to 50 MB.                       |
-| `TELEGRAM_REQUEST_TIMEOUT_MS` | integer | `10000`      | 1000–60000          | `TelegramService`          | Timeout for each attempt of each Bot API call, uploads included.                                               |
-| `TELEGRAM_MAX_RETRIES`        | integer | `3`          | 0–10                | `TelegramService`          | Retries after a temporary failure. `0` = never retry (no duplicates, but more lost alerts).                    |
-| `ERROR_LOG_DIR`               | string  | `logs`       | any; empty disables | `ErrorFileLogger`          | Directory for `errors-YYYY-MM-DD.jsonl`, resolved against the working directory. Created on the first warning. |
-| `ERROR_LOG_RETENTION_DAYS`    | integer | `30`         | 1–3650              | `ErrorFileLogger`          | Error-log files older than this many days are deleted.                                                         |
-| `RATE_LIMIT_TTL_MS`           | integer | `60000`      | ≥ 1000              | `RateLimitModule`          | Rate-limit window.                                                                                             |
-| `RATE_LIMIT_MAX_REQUESTS`     | integer | `10`         | ≥ 1                 | `RateLimitModule`          | Requests per client IP per window.                                                                             |
+| Variable                      | Type    | Default      | Allowed             | Used by                    | Effect                                                                                                          |
+| ----------------------------- | ------- | ------------ | ------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `TELEGRAM_BOT_TOKEN`          | string  | **required** | `^\d+:[\w-]+$`      | `TelegramService`          | Bot token from @BotFather, `<bot id>:<secret>`. Part of every Bot API URL.                                      |
+| `PORT`                        | integer | `3000`       | 1–65535             | `main.ts`                  | HTTP port. The server listens on all interfaces. In Docker it is fixed at 3000 and published as host port 2929. |
+| `MAX_RECIPIENTS_PER_REQUEST`  | integer | `20`         | 1–100               | `NotificationsService`     | Maximum `chat_ids` per request (400 above it).                                                                  |
+| `MAX_ATTACHMENTS_PER_REQUEST` | integer | `5`          | 1–10                | `MultipartFormInterceptor` | Maximum files per request (multer `files` limit).                                                               |
+| `MAX_ATTACHMENT_SIZE_MB`      | integer | `10`         | 1–50                | `MultipartFormInterceptor` | Maximum size per file, in MiB (× 1024 × 1024). Telegram accepts bot uploads up to 50 MB.                        |
+| `TELEGRAM_REQUEST_TIMEOUT_MS` | integer | `10000`      | 1000–60000          | `TelegramService`          | Timeout for each attempt of each Bot API call, uploads included.                                                |
+| `TELEGRAM_MAX_RETRIES`        | integer | `3`          | 0–10                | `TelegramService`          | Retries after a temporary failure. `0` = never retry (no duplicates, but more lost alerts).                     |
+| `ERROR_LOG_DIR`               | string  | `logs`       | any; empty disables | `ErrorFileLogger`          | Directory for `errors-YYYY-MM-DD.jsonl`, resolved against the working directory. Created on the first warning.  |
+| `ERROR_LOG_RETENTION_DAYS`    | integer | `30`         | 1–3650              | `ErrorFileLogger`          | Error-log files older than this many days are deleted.                                                          |
+| `RATE_LIMIT_TTL_MS`           | integer | `60000`      | ≥ 1000              | `RateLimitModule`          | Rate-limit window.                                                                                              |
+| `RATE_LIMIT_MAX_REQUESTS`     | integer | `10`         | ≥ 1                 | `RateLimitModule`          | Requests per client IP per window.                                                                              |
 
 Unknown variables are ignored, so other tools can share the same `.env`. `test/fire.sh` reads `TELEHOOK_API_URL` and `TELEHOOK_CHAT_IDS` from it, and the server ignores them.
 

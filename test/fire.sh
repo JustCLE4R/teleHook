@@ -8,8 +8,9 @@
 #   PORT                         server port, for the default API URL
 #   MAX_ATTACHMENTS_PER_REQUEST  server limit, for test b
 #   MAX_ATTACHMENT_SIZE_MB       server limit, for test c
-#   TELEHOOK_API_URL             e.g. https://telehook.yudistira.dev/api/send
-#   TELEHOOK_CHAT_IDS            comma-separated chat IDs to send to
+#   TELEHOOK_API_URL             e.g. http://192.168.1.10:2929/api/send
+#   TELEHOOK_CHAT_IDS            comma-separated chat IDs to send to (required
+#                                for options 1-9 and h; there is no default)
 ENV_FILE="${TELEHOOK_ENV_FILE:-$(dirname "${BASH_SOURCE[0]}")/../.env}"
 
 # Prints the value of $1 from the shell, else from .env, else $2.
@@ -30,7 +31,11 @@ setting() {
 
 PORT=$(setting PORT 3000)
 API_URL=$(setting TELEHOOK_API_URL "http://localhost:$PORT/api/send")
-CHAT_IDS=$(setting TELEHOOK_CHAT_IDS "5064323191,-5441480508")
+# No default: a forgotten setting must never send to someone else's chats.
+CHAT_IDS=$(setting TELEHOOK_CHAT_IDS "")
+# Well-formed but unused: the rejected-request tests (a-f) are refused before
+# any Telegram call, so nothing is ever sent to it.
+PLACEHOLDER_CHAT_ID=123456789
 MAX_ATTACHMENTS=$(setting MAX_ATTACHMENTS_PER_REQUEST 5)
 MAX_ATTACHMENT_SIZE_MB=$(setting MAX_ATTACHMENT_SIZE_MB 10)
 
@@ -79,7 +84,7 @@ while true; do
     echo "f. Cross-site browser request      -> 403"
     echo "g. Burst until rate limited        -> 429 with countdown"
     echo "----"
-    echo "s. Settings (API URL: $API_URL, chats: $CHAT_IDS)"
+    echo "s. Settings (API URL: $API_URL, chats: ${CHAT_IDS:-not set})"
     echo "0. Exit"
     echo "=================================="
 
@@ -91,6 +96,11 @@ while true; do
 
     read -rn1 -p "Select an option: " choice
     echo
+
+    if [ -z "$CHAT_IDS" ] && [[ "$choice" =~ ^[1-9h]$ ]]; then
+        LAST_RESPONSE="No chat IDs set: set TELEHOOK_CHAT_IDS in $ENV_FILE, or press s."
+        continue
+    fi
 
     case "$choice" in
         1)
@@ -183,7 +193,7 @@ while true; do
 
         a)
             : > "$WORK_DIR/empty.log"
-            send -F "chat_ids=$CHAT_IDS" -F "message=Should be rejected" \
+            send -F "chat_ids=$PLACEHOLDER_CHAT_ID" -F "message=Should be rejected" \
                 -F "files=@$WORK_DIR/empty.log"
             ;;
 
@@ -192,14 +202,14 @@ while true; do
             for _ in $(seq 0 "$MAX_ATTACHMENTS"); do
                 too_many+=(-F "files=@files/test.log")
             done
-            send -F "chat_ids=$CHAT_IDS" -F "message=Should be rejected" \
+            send -F "chat_ids=$PLACEHOLDER_CHAT_ID" -F "message=Should be rejected" \
                 "${too_many[@]}"
             ;;
 
         c)
             head -c $((MAX_ATTACHMENT_SIZE_MB * 1024 * 1024 + 1)) /dev/zero \
                 > "$WORK_DIR/too-big.log"
-            send -F "chat_ids=$CHAT_IDS" -F "message=Should be rejected" \
+            send -F "chat_ids=$PLACEHOLDER_CHAT_ID" -F "message=Should be rejected" \
                 -F "files=@$WORK_DIR/too-big.log"
             ;;
 
@@ -208,12 +218,12 @@ while true; do
             ;;
 
         e)
-            send -d "chat_ids=5064323191&message=Should be rejected"
+            send -d "chat_ids=$PLACEHOLDER_CHAT_ID&message=Should be rejected"
             ;;
 
         f)
             send -H "Origin: https://evil.example" \
-                -F "chat_ids=$CHAT_IDS" -F "message=Should be rejected"
+                -F "chat_ids=$PLACEHOLDER_CHAT_ID" -F "message=Should be rejected"
             ;;
 
         g)

@@ -45,20 +45,39 @@ Variables are validated at startup. If one is missing or invalid, the app exits 
 
 ## Running
 
+On your own machine:
+
 ```bash
 npm run dev                       # development, restarts on file changes
 npm run build && npm run prod     # production build
+curl -s http://localhost:3000/health   # {"status":"ok"}
 ```
 
-With Docker, the API is published on port **2929** (`.env` must set `TELEGRAM_BOT_TOKEN`):
+## Deploying on a server
+
+teleHook is deployed with Docker Compose and published on port **2929**. The `.env` file must set `TELEGRAM_BOT_TOKEN`.
 
 ```bash
+git clone <your repo URL> telehook && cd telehook
+cp .env.example .env && nano .env                          # set TELEGRAM_BOT_TOKEN
+chmod 600 .env
 docker network create atlas_net                            # once, unless Atlas created it
 docker compose -f deploy/docker-compose.yml up -d --build
-curl -si http://127.0.0.1:2929/health
+docker compose -f deploy/docker-compose.yml ps             # wait for "healthy"
+curl -s http://127.0.0.1:2929/health
 ```
 
-Details, exposure and Cloudflare notes: [docs/integration.md](docs/integration.md#a0-run-with-docker).
+| Task                  | Command (`dc` = `docker compose -f deploy/docker-compose.yml`) |
+| --------------------- | -------------------------------------------------------------- |
+| Status and health     | `dc ps`                                                        |
+| Logs                  | `dc logs -f telehook`                                          |
+| Apply a `.env` change | `dc up -d` (`restart` keeps the old values)                    |
+| Update                | `git pull && dc up -d --build`                                 |
+| Remove                | `dc down` (add `-v --rmi local` to delete logs and the image)  |
+
+[docs/integration.md](docs/integration.md#a-run-telehook-with-docker) has the full details: error-log files, LAN-only exposure (and temporary public exposure, if you ever need it), `/health` monitoring, and installing the watcher on the servers you want to monitor. systemd is used only by the watcher, on each monitored server, not to run teleHook.
+
+teleHook has no authentication. Before exposing it beyond your own network, put authentication in front of `/api/*` (nginx basic auth or Cloudflare Access) and let only `/health` through. See [Security considerations](#security-considerations).
 
 ## API
 
@@ -364,9 +383,10 @@ Other scripts can use it too: `telehook-watch.sh send "❌ Backup failed on $(ho
 
 [docs/integration.md](docs/integration.md) covers the full setup:
 
-- running teleHook itself as a systemd service (`scripts/systemd/telehook.service`);
+- running teleHook itself with Docker (see [Deploying on a server](#deploying-on-a-server));
 - an nginx reverse proxy with authentication;
 - every watcher setting;
+- updating and removing the watcher;
 - troubleshooting.
 
 ## Telegram setup
@@ -414,7 +434,7 @@ To test without touching Telegram at all, see [docs/testing.md](docs/testing.md#
 
 ## Security considerations
 
-`POST /api/send` is intentionally unauthenticated. (`GET /health` is public by design and reveals only `ok`, `degraded` or `down`.) Anyone who can reach `/api/send` can:
+`POST /api/send` is intentionally unauthenticated. (`GET /health` needs no credentials by design and reveals only `ok`, `degraded` or `down`.) Anyone who can reach `/api/send` can:
 
 - **Send any text or file, as your bot, to any chat the bot can reach.** That includes every user who started the bot, every group it belongs to, and every channel where it can post. This enables spam, phishing or malware under your bot's name.
 - **Probe chat IDs.** Per-chat errors show whether the bot can reach a given chat.
@@ -423,8 +443,8 @@ To test without touching Telegram at all, see [docs/testing.md](docs/testing.md#
 
 Recommendations:
 
-- Do not expose the service to the public internet. The server listens on all network interfaces, so restrict access with firewall rules or a private network.
-- If remote callers need access, put a reverse proxy in front that adds TLS and authentication (an IP allow-list, basic auth or mutual TLS). An nginx example is in [docs/integration.md](docs/integration.md#a-run-telehook-on-a-server).
+- Do not expose the service to the public internet. Docker publishes port 2929 on all network interfaces, and Docker-published ports bypass host firewalls such as ufw: keep the port behind your router's NAT, or publish it on `127.0.0.1` only.
+- If you must expose it temporarily, put authentication in front for that whole time: Cloudflare Access on a tunnel, or a reverse proxy that adds TLS and authentication (an IP allow-list, basic auth or mutual TLS). Both are described in [docs/integration.md](docs/integration.md#exposure).
 - Use a dedicated bot for this service and add it only to the chats it needs.
 - Keep the token secret. If it leaks, revoke it with `/revoke` in @BotFather and update `.env`.
 
@@ -474,7 +494,7 @@ test/
 scripts/
 ├── telehook-watch.sh                # server watcher: checks and alerts with diagnostics; `send` command
 ├── telehook-watch.conf.example      # watcher settings (installed as /etc/telehook-watch.conf)
-└── systemd/                         # units for the watcher (timer) and for teleHook itself
+└── systemd/                         # units for the watcher (service + timer) on monitored servers
 deploy/
 └── docker-compose.yml               # Docker stack: host port 2929, logs volume, atlas_net
 Dockerfile                           # two-stage node:24-slim image, non-root

@@ -48,6 +48,9 @@ STATE_DIR="${STATE_DIR:-/var/lib/telehook-watch}"
 MAX_FILES="${MAX_FILES:-5}"
 MAX_FILE_BYTES="${MAX_FILE_BYTES:-$((9 * 1024 * 1024))}"
 SEND_TIMEOUT="${SEND_TIMEOUT:-180}"  # teleHook may retry Telegram for a while
+RATE_LIMIT_MAX_WAIT="${RATE_LIMIT_MAX_WAIT:-60}"  # longest wait after a 429
+# Telegram allows 4096 characters; 4000 bytes is always fewer than that.
+MAX_MESSAGE_BYTES=4000
 
 WORK_DIR=$(mktemp -d)
 trap 'rm -rf "$WORK_DIR"' EXIT
@@ -68,8 +71,10 @@ require_settings() {
 }
 
 # Sends MESSAGE with up to MAX_FILES non-empty FILEs. If teleHook rejects the
-# request because of the files (4xx), sends the message alone so the alert is
-# not lost. Prints teleHook's response; fails if nothing was accepted.
+# request because of the files (400 or 413), sends the message alone so the
+# alert is not lost. After a 429 it waits as long as teleHook asks (up to
+# RATE_LIMIT_MAX_WAIT seconds) and tries once more, files included. Prints
+# teleHook's response; fails if nothing was accepted.
 send_alert() {
     local message="$1"
     shift
@@ -85,11 +90,19 @@ send_alert() {
         count=$((count + 1))
     done
 
-    # Telegram allows 4096 characters; keep a margin for multi-byte text.
-    message="${message:0:4000}"
-    local status
+    message=$(truncate_message "$message" "$MAX_MESSAGE_BYTES")
+    local status wait
     status=$(post "$message" "${args[@]}")
-    if [ "${status:0:1}" = 4 ] && [ "$count" -gt 0 ]; then
+    if [ "$status" = 429 ]; then
+        # A rate limit says nothing about the files, so keep them.
+        wait=$(retry_after)
+        if [ "$wait" -le "$RATE_LIMIT_MAX_WAIT" ]; then
+            note "rate limited by teleHook; retrying in ${wait}s"
+            sleep "$wait"
+            status=$(post "$message" "${args[@]}")
+        fi
+    fi
+    if { [ "$status" = 400 ] || [ "$status" = 413 ]; } && [ "$count" -gt 0 ]; then
         note "teleHook rejected the files (HTTP $status); sending the message alone"
         status=$(post "$message")
     fi
@@ -102,18 +115,61 @@ send_alert() {
     esac
 }
 
-# POSTs one request; prints the HTTP status, keeps the body in $WORK_DIR/response.
+# Prints TEXT cut to at most MAX bytes, whatever the system locale (systemd's
+# default is C). A UTF-8 character cut in half at the end is dropped: Telegram
+# refuses text that is not valid UTF-8, which would lose the alert.
+truncate_message() {
+    local text="$1" max="$2"
+    local LC_ALL=C   # string lengths and offsets in bytes
+    if [ "${#text}" -le "$max" ]; then
+        printf '%s' "$text"
+        return
+    fi
+    text="${text:0:max-12}"
+    # Continuation bytes (10xxxxxx) at the end, then the lead byte before them,
+    # which tells how many bytes its character needs.
+    local cont=0 lead need
+    while [ "$cont" -lt 3 ] && [[ "${text: -$((cont + 1)):1}" == [$'\x80'-$'\xbf'] ]]; do
+        cont=$((cont + 1))
+    done
+    lead="${text: -$((cont + 1)):1}"
+    case "$lead" in
+        [$'\xc0'-$'\xdf']) need=2 ;;
+        [$'\xe0'-$'\xef']) need=3 ;;
+        [$'\xf0'-$'\xf7']) need=4 ;;
+        *) need=0 ;;   # ends in ASCII or a whole character
+    esac
+    if [ "$need" -gt $((cont + 1)) ]; then
+        text="${text:0:${#text}-cont-1}"
+    fi
+    printf '%s\n[truncated]' "$text"
+}
+
+# Prints the Retry-After seconds of the last response, or 60 if missing.
+retry_after() {
+    local value
+    value=$(tr -d '\r' < "$WORK_DIR/headers" 2>/dev/null |
+        awk -F': *' 'tolower($1) == "retry-after" { print $2 }' | tail -n 1)
+    [[ "$value" =~ ^[0-9]+$ ]] && printf '%s' "$value" || printf '60'
+}
+
+# POSTs one request; prints the HTTP status, keeps the body in $WORK_DIR/response
+# and the headers in $WORK_DIR/headers.
 post() {
     local message="$1"
     shift
-    local headers=(-H "X-Request-Id: telehook-watch-${HOST_LABEL//[^A-Za-z0-9_.-]/_}-$(date +%s)")
+    # teleHook keeps a request ID only if it is at most 64 characters:
+    # "telehook-watch-" (15) + host (up to 38) + "-" + 10-digit time.
+    local host_id="${HOST_LABEL//[^A-Za-z0-9_.-]/_}"
+    local headers=(-H "X-Request-Id: telehook-watch-${host_id:0:38}-$(date +%s)")
     [ -n "$TELEHOOK_HEADER" ] && headers+=(-H "$TELEHOOK_HEADER")
     # Read from a file, curl sends the text byte for byte: no special meaning
     # for a leading @ or <, and no command-line encoding issues.
     printf '%s' "$message" > "$WORK_DIR/message.txt"
     # --retry covers teleHook itself being briefly unreachable. curl prints
     # 000 as the status when no response arrived at all.
-    if ! curl -sS -o "$WORK_DIR/response" -w '%{http_code}' \
+    : > "$WORK_DIR/headers"
+    if ! curl -sS -o "$WORK_DIR/response" -D "$WORK_DIR/headers" -w '%{http_code}' \
         --max-time "$SEND_TIMEOUT" --retry 3 --retry-delay 5 --retry-connrefused \
         "${headers[@]}" \
         -F "chat_ids=$TELEHOOK_CHAT_IDS" \

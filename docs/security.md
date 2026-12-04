@@ -17,7 +17,7 @@ Out of scope: authentication, authorization, multi-tenant isolation, encryption 
 
 ## Deployment recommendations
 
-- **Do not expose the port publicly.** The server listens on all interfaces. Use firewall rules or a private network.
+- **Do not expose the port publicly.** Docker Compose publishes port 2929 on all interfaces, and Docker-published ports bypass host firewalls such as ufw. Keep it behind the router's NAT, publish it on `127.0.0.1` only, or put authentication in front (Cloudflare Access or nginx). See [integration.md](integration.md#exposure).
 - If remote callers need access, put a **reverse proxy** in front with TLS and authentication (IP allow-list, basic auth, mutual TLS).
 - Use a **dedicated bot** for this service, added only to the chats it needs.
 - **Keep the token secret.** If it leaks, revoke it with `/revoke` in @BotFather and update the environment.
@@ -92,9 +92,9 @@ CORS is not enabled, so browsers also cannot _read_ responses from another origi
 - Unexpected exceptions return generic messages (`Unexpected error while sending the message`, Nest's `Internal server error`), and details go to the log.
 - `X-Powered-By` is disabled.
 
-### Public `/health`
+### Unauthenticated `/health`
 
-`GET /health` is meant to be reachable without authentication, so uptime monitors on the internet can call it. It is built to reveal nothing:
+`GET /health` needs no credentials, so any monitor can call it, and it stays safe to answer even while teleHook is temporarily exposed to the internet. It is built to reveal nothing:
 
 - The body is only `{"status":"ok"}`, `{"status":"degraded"}` or `{"status":"down"}`. No version, host, error text, token or chat ID. Reasons are logged server-side, and only `TelegramApiError` messages are logged (they never contain the token).
 - It makes no outbound call. It serves the result of a background `getMe` check, so flooding it cannot make teleHook flood Telegram.

@@ -34,6 +34,10 @@ LOG_LINES=200
 MAX_FILES=5
 MAX_FILE_BYTES=9437184
 
+# ---- sending ----
+# Longest wait, in seconds, when teleHook answers 429 and asks to retry later.
+# RATE_LIMIT_MAX_WAIT=60
+
 # ---- alert behaviour ----
 # Repeat an alert for a problem that lasts, every this many minutes.
 REPEAT_MINUTES=60

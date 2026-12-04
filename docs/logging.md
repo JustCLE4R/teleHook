@@ -60,7 +60,7 @@ Example, a real failed upload of an alert with ID `cpu-check-web1`:
 {"time":"2026-10-14T22:55:59.143Z","level":"warn","context":"TelegramService","request_id":"cpu-check-web1","message":"Request to Telegram failed: UND_ERR_SOCKET"}
 {"time":"2026-10-14T22:55:59.144Z","level":"warn","context":"TelegramService","request_id":"cpu-check-web1","message":"sendPhoto failed (Could not reach Telegram (UND_ERR_SOCKET); delivery could not be confirmed); retry 1 of 3 in 1000 ms"}
 …
-{"time":"2026-10-14T22:56:09.193Z","level":"warn","context":"NotificationsService","request_id":"cpu-check-web1","message":"Delivery to chat 5064323191 failed: Attachment 1 (\"sample.png\"): Could not reach Telegram (UND_ERR_SOCKET); delivery could not be confirmed (after 4 attempts)"}
+{"time":"2026-10-14T22:56:09.193Z","level":"warn","context":"NotificationsService","request_id":"cpu-check-web1","message":"Delivery to chat 123456789 failed: Attachment 1 (\"sample.png\"): Could not reach Telegram (UND_ERR_SOCKET); delivery could not be confirmed (after 4 attempts)"}
 ```
 
 ### What gets logged
