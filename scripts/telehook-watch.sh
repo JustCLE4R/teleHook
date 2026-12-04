@@ -36,6 +36,9 @@ LOAD_MAX_PER_CPU="${LOAD_MAX_PER_CPU:-2.0}"
 SERVICES="${SERVICES:-}"             # systemd units that must be active
 URLS="${URLS:-}"                     # URLs that must answer 2xx/3xx
 URL_TIMEOUT="${URL_TIMEOUT:-10}"
+# Ports that must be listening: PORT or PORT/PROCESS (process name prefix),
+# separated by spaces or "|", e.g. "22/sshd 80/nginx 2929".
+PORT_WATCH="${PORT_WATCH:-}"
 LOG_FILES="${LOG_FILES:-}"           # logs to attach (their last lines)
 LOG_LINES="${LOG_LINES:-200}"
 
@@ -192,6 +195,15 @@ snapshot() {
             echo; echo "== failed units"; systemctl --failed --no-legend --no-pager 2>/dev/null
         fi
         echo; echo "== recent kernel messages"; dmesg -T 2>/dev/null | tail -n 30
+        if [ -n "$PORT_WATCH" ]; then
+            echo; echo "== watched ports ($PORT_WATCH)"
+            local sockets
+            if sockets=$(listeners) && [ -n "$sockets" ]; then
+                port_report snapshot <<< "$sockets"
+            else
+                echo "cannot list listening sockets (neither ss nor netstat worked)"
+            fi
+        fi
     } > "$1" 2>&1
 }
 
@@ -253,6 +265,98 @@ check_urls() {
     done
 }
 
+check_ports() {
+    [ -n "$PORT_WATCH" ] || return 0
+    local sockets
+    # With no socket list every port would look down, so say that instead.
+    if ! sockets=$(listeners) || [ -z "$sockets" ]; then
+        echo "ports|Cannot check ports: neither ss nor netstat worked"
+        return 0
+    fi
+    port_report check <<< "$sockets"
+}
+
+# Prints one line per listening socket, "PROTO LOCAL_ADDRESS PID NAME", with
+# "-" for a PID or name that cannot be seen. Uses ss (iproute2, installed on
+# every current distribution), else netstat (net-tools). Only root sees the
+# process of every socket, so other users try passwordless sudo first and
+# otherwise get the ports without process names.
+listeners() {
+    local sudo=()
+    if [ "$(id -u)" != 0 ] && sudo -n true 2>/dev/null; then
+        sudo=(sudo -n)
+    fi
+    if command -v ss >/dev/null 2>&1; then
+        # Process column: users:(("nginx",pid=901,fd=6),...); the first wins.
+        "${sudo[@]}" ss -tulnp 2>/dev/null | awk '$1 ~ /^(tcp|udp)/ {
+            pid = "-"; name = "-"
+            if (match($0, /users:\(\("[^"]*",pid=[0-9]+/)) {
+                s = substr($0, RSTART + 9, RLENGTH - 9)
+                name = substr(s, 1, index(s, "\"") - 1)
+                pid = substr(s, index(s, "pid=") + 4)
+            }
+            print $1, $5, pid, name
+        }'
+    elif command -v netstat >/dev/null 2>&1; then
+        # PID/Program is the 7th column for tcp but the 6th for udp.
+        "${sudo[@]}" netstat -tulnp 2>/dev/null | awk '$1 ~ /^(tcp|udp)/ {
+            pid = "-"; name = "-"
+            for (f = 6; f <= NF; f++) if ($f ~ /^[0-9]+\//) {
+                pid = $f; sub(/\/.*/, "", pid); name = substr($f, length(pid) + 2)
+                sub(/:$/, "", name); break   # "812/sshd: /usr/sbin/sshd"
+            }
+            print $1, $4, pid, name
+        }'
+    else
+        return 1
+    fi
+}
+
+# Compares listeners output on stdin with PORT_WATCH. $1 is "snapshot" for a
+# readable table, or "check" for "key|description" lines of the failures.
+port_report() {
+    awk -v want="$PORT_WATCH" -v mode="$1" '
+    BEGIN {
+        n = split(want, w, /[ |]+/)
+        for (i = 1; i <= n; i++) {
+            slash = index(w[i], "/")
+            port[i] = slash ? substr(w[i], 1, slash - 1) : w[i]
+            prog[i] = slash ? tolower(substr(w[i], slash + 1)) : ""
+        }
+    }
+    {
+        # The port follows the last ":" (0.0.0.0:22, [::]:22, :::22, *:80).
+        lp = $2; sub(/.*:/, "", lp)
+        name = ($4 == "-" ? "" : tolower($4))
+        for (i = 1; i <= n; i++) {
+            if (port[i] == "" || lp != port[i]) continue
+            if (prog[i] == "" || (name != "" && index(name, prog[i]) == 1)) {
+                if (mode == "snapshot")
+                    printf "OK     %-6s %-5s %-24s pid %s (%s)\n", port[i], $1, $2, $3, $4
+                ok[i] = 1
+            } else if (name == "")
+                hidden[i] = 1
+            else
+                other[i] = name
+        }
+    }
+    END {
+        for (i = 1; i <= n; i++) {
+            if (port[i] == "" || ok[i]) continue
+            if (i in other)
+                text = "is held by " other[i] ", expected " prog[i]
+            else if (i in hidden)
+                text = "is listening, but its process cannot be seen to confirm " prog[i] " (run as root)"
+            else
+                text = "is not listening" (prog[i] == "" ? "" : " (expected " prog[i] ")")
+            if (mode == "snapshot")
+                printf "%-6s %-6s %s\n", (i in other ? "WRONG" : (i in hidden ? "?" : "DOWN")), port[i], text
+            else
+                printf "port:%s|Port %s %s\n", port[i], port[i], text
+        }
+    }'
+}
+
 # ---- commands ---------------------------------------------------------------
 run_checks() {
     require_settings
@@ -265,7 +369,7 @@ run_checks() {
     fi
 
     local problems
-    problems=$({ check_disk; check_memory; check_load; check_services; check_urls; } | sort -u)
+    problems=$({ check_disk; check_memory; check_load; check_services; check_urls; check_ports; } | sort -u)
 
     # A problem is reported when new, then every REPEAT_MINUTES while it lasts.
     # Its state file holds the time it was last reported and its description.

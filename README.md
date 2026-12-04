@@ -367,7 +367,7 @@ jq -r 'select(.message | startswith("Delivery to chat")) | .time + " " + .messag
 - disk usage;
 - available memory;
 - load per CPU;
-- the systemd services and URLs you list.
+- the systemd services, URLs and listening ports you list.
 
 When something breaks, it sends one alert listing the problems, with a system snapshot, the failed services' journals and your log files attached. A problem that lasts is repeated every hour, and a "resolved" message follows when it clears.
 

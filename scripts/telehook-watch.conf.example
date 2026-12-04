@@ -24,6 +24,11 @@ SERVICES="nginx docker"
 # URLs that must answer 2xx or 3xx, separated by spaces.
 URLS="https://example.com/health"
 URL_TIMEOUT=10
+# Ports that must be listening: PORT, or PORT/PROCESS to also check which
+# process holds it (a prefix of its name, as ss shows it), separated by
+# spaces or "|". Uses ss, or netstat if ss is missing. Run as root so the
+# process of every port can be seen.
+# PORT_WATCH="22/sshd 80/nginx 443/nginx 2929/docker-proxy"
 
 # ---- attachments ----
 # Logs whose last LOG_LINES lines are attached to alerts.

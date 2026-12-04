@@ -171,6 +171,7 @@ Then pick the checks:
 | `LOAD_MAX_PER_CPU`          | `2.0`   | The 5-minute load average divided by the CPU count exceeds this                                                                          |
 | `SERVICES`                  | empty   | A listed systemd unit is not `active` (e.g. `"nginx docker postgresql"`)                                                                 |
 | `URLS`                      | empty   | A listed URL does not answer 2xx/3xx within `URL_TIMEOUT` seconds (redirects are followed)                                               |
+| `PORT_WATCH`                | empty   | A listed TCP/UDP port is not listening, or `PORT/PROCESS` is held by another process (e.g. `"22/sshd 80/nginx 2929/docker-proxy"`)       |
 
 And what gets attached:
 
@@ -179,6 +180,8 @@ And what gets attached:
 | `LOG_FILES`      | empty   | The last `LOG_LINES` (200) lines of each readable file are attached                          |
 | `MAX_FILES`      | `5`     | Keep ≤ the server's `MAX_ATTACHMENTS_PER_REQUEST`                                            |
 | `MAX_FILE_BYTES` | 9 MiB   | Larger files are cut to their last N bytes; keep below the server's `MAX_ATTACHMENT_SIZE_MB` |
+
+`PORT_WATCH` entries are separated by spaces or `|`. The process is matched by name prefix, case ignored, against what `ss -tulnp` shows (`netstat -tulnp` when `ss` is missing). A port published by Docker shows `docker-proxy`, or no process at all when Docker's userland proxy is off, so list such ports without a process. Only root sees the process of every socket: run as another user, the watcher tries `sudo -n`, and a port whose process it cannot see is reported as "listening, but its process cannot be seen" rather than as held by the wrong process. If neither tool works, it reports one `Cannot check ports` problem instead of every port as down.
 
 Alert behaviour: `REPEAT_MINUTES` (60) re-alerts about a problem that lasts, `NOTIFY_RESOLVED` (1) sends a "resolved" message when it clears, and `STATE_DIR` (`/var/lib/telehook-watch`) remembers what was reported.
 
@@ -239,7 +242,7 @@ One message per run, listing every current problem, with the diagnostics as file
 🔥 web-1: 2 problem(s)
 • Disk / is 93% full (limit 90%)
 • Service nginx is failed
-   ↳ diagnostics.txt        uptime, load, memory, disks, top CPU/memory processes, failed units, kernel messages
+   ↳ diagnostics.txt        uptime, load, memory, disks, top CPU/memory processes, failed units, kernel messages, watched ports
    ↳ nginx.journal.txt      last 200 journal lines of the failed service
    ↳ error.log              last 200 lines of each LOG_FILES entry
 ```
@@ -299,5 +302,6 @@ curl -sS https://telehook.example.com/api/send -u alerts:password \
 | `HTTP 429`                                       | teleHook's rate limit; behind a proxy all servers share one IP (see part A)                                                                                      |
 | `HTTP 207` with per-chat errors                  | Delivery to some chats failed: wrong chat ID, bot blocked or not in the group; see [error-catalog.md](error-catalog.md#4-per-chat-error-in-dataresults-http-207) |
 | Alert repeats every minute                       | `STATE_DIR` is not writable, so nothing is remembered                                                                                                            |
+| `Port … process cannot be seen`                  | The watcher is not running as root; the systemd unit and `sudo crontab` run it as root                                                                           |
 | Never alerts                                     | Run `sudo telehook-watch.sh check` by hand with a low threshold; check `journalctl -t telehook-watch`                                                            |
 | `$'\r': command not found`                       | Windows line endings: `sed -i 's/\r$//' /usr/local/bin/telehook-watch.sh`                                                                                        |
